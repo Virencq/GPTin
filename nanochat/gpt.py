@@ -553,3 +553,9 @@ class GPT(nn.Module):
             ids = torch.cat((ids, next_ids), dim=1)
             token = next_ids.item()
             yield token
+
+
+def load_olmoe_model(model_id, **kwargs):
+    """Load the original MoE architecture and pretrained weights."""
+    from transformers import AutoModelForCausalLM
+    return AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
