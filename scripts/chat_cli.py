@@ -1,3 +1,20 @@
+# GPTin defaults to pretrained OLMoE. Use --backend nanochat for legacy checkpoints.
+import sys
+if __name__ == "__main__" and "--backend" not in sys.argv:
+    from scripts.olmoe_chat import main
+    main()
+    raise SystemExit(0)
+if __name__ == "__main__" and "--backend" in sys.argv:
+    i = sys.argv.index("--backend")
+    if i + 1 >= len(sys.argv) or sys.argv[i+1] not in ("nanochat", "olmoe"):
+        raise SystemExit("--backend must be nanochat or olmoe")
+    backend = sys.argv[i+1]
+    del sys.argv[i:i+2]
+    if backend == "olmoe":
+        from scripts.olmoe_chat import main
+        main()
+        raise SystemExit(0)
+
 """
 New and upgraded chat mode because a lot of the code has changed since the last one.
 
