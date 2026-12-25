@@ -1,3 +1,19 @@
+# GPTin pretrained backend; preserve legacy nanochat entry point.
+if __name__ == "__main__":
+    import sys
+    if "--backend" in sys.argv:
+        i = sys.argv.index("--backend")
+        if i+1 >= len(sys.argv) or sys.argv[i+1] not in ("olmoe", "nanochat"):
+            raise SystemExit("--backend must be olmoe or nanochat")
+        backend = sys.argv[i+1]
+        del sys.argv[i:i+2]
+    else:
+        backend = "olmoe"
+    if backend == "olmoe":
+        from scripts.olmoe_eval import main
+        main()
+        raise SystemExit(0)
+
 """
 Evaluate the Chat model.
 All the generic code lives here, and all the evaluation-specific
