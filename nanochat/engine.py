@@ -350,3 +350,17 @@ if __name__ == "__main__":
             print(f"Mismatch at {i}: {reference_ids[i]} != {generated_tokens[i]}")
             break
     print(f"Match: {reference_ids == generated_tokens}")
+
+
+class OLMoEEngine:
+    """Native Transformers generation; no dense nanochat KV-cache assumptions."""
+    def __init__(self, model, tokenizer):
+        self.model, self.tokenizer = model, tokenizer
+
+    @torch.inference_mode()
+    def complete(self, messages, max_new_tokens=256):
+        inputs = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt")
+        inputs = inputs.to(self.model.get_input_embeddings().weight.device)
+        output = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=self.tokenizer.eos_token_id)
+        tokens = output[0, inputs["input_ids"].shape[1]:]
+        return self.tokenizer.decode(tokens, skip_special_tokens=True), len(tokens)
