@@ -277,3 +277,8 @@ def get_token_bytes(device="cpu"):
     with open(token_bytes_path, "rb") as f:
         token_bytes = torch.load(f, map_location=device)
     return token_bytes
+
+
+def load_olmoe_tokenizer(model_id):
+    from transformers import AutoTokenizer
+    return AutoTokenizer.from_pretrained(model_id)
