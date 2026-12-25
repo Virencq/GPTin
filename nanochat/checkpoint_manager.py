@@ -191,3 +191,16 @@ def load_optimizer_state(source, device, rank, model_tag=None, step=None):
     log0(f"Loading optimizer state from {optimizer_path}")
     optimizer_data = torch.load(optimizer_path, map_location=device)
     return optimizer_data
+
+
+OLMOE_BASE = "allenai/OLMoE-1B-7B-0125"
+OLMOE_INSTRUCT = OLMOE_BASE + "-Instruct"
+
+def load_olmoe_checkpoint(model_id=OLMOE_INSTRUCT, **kwargs):
+    from nanochat.gpt import load_olmoe_model
+    from nanochat.tokenizer import load_olmoe_tokenizer
+    return load_olmoe_model(model_id, **kwargs), load_olmoe_tokenizer(model_id)
+
+def save_olmoe_checkpoint(model, tokenizer, directory):
+    model.save_pretrained(directory, safe_serialization=True)
+    tokenizer.save_pretrained(directory)
