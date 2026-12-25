@@ -228,3 +228,18 @@ If you find nanochat helpful in your research cite simply as:
 ## License
 
 MIT
+
+## GPTin pretrained OLMoE workflow
+
+The default chat, training, RL, chat evaluation and inference benchmark entry points now use pretrained OLMoE. Use a separate environment and install the original project dependencies plus requirements-olmoe.txt. CUDA quantization requires compatible bitsandbytes hardware/software.
+
+```bash
+python -m scripts.chat_cli --4bit
+python -m scripts.base_train --dataset corpus.jsonl --output checkpoints/base --4bit
+python -m scripts.chat_sft --dataset conversations.jsonl --output checkpoints/sft --4bit
+python -m scripts.chat_rl --output checkpoints/rl
+python -m scripts.chat_eval --task GSM8K --4bit
+python -m scripts.infer_bench --4bit
+```
+
+Base training JSONL uses a text field; SFT JSONL uses messages with role/content strings ending in an assistant message. Training defaults to attention LoRA; --full enables full fine-tuning. SFT supervises the final assistant turn only. Existing native nanochat scripts require --backend nanochat on the changed entry points. Legacy shell runners may require this flag. OLMoE evaluation uses greedy chat generation and is not equivalent to original ChatCORE. Runtime and GPU validation are required before production use.
