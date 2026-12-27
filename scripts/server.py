@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from nanochat import memory
 from nanochat.releases import active_model
 
 
@@ -30,6 +31,7 @@ class Chat(BaseModel):
     temperature: float = Field(default=0, ge=0, le=2)
     top_p: float = Field(default=1, gt=0, le=1)
     stream: bool = False
+    store: bool = False
     stream_options: dict | None = None
     n: Literal[1] = 1
 
@@ -88,7 +90,7 @@ def load(quantized):
     return prepare
 
 
-def create_app(prepare):
+def create_app(prepare, personal=False):
     app = FastAPI(title="GPTin")
     busy = Lock()
     created = int(time())
@@ -115,9 +117,29 @@ def create_app(prepare):
         meta = {"id": "chatcmpl-" + uuid4().hex, "created": int(time()), "model": req.model}
         delegated = False
         try:
-            generate = prepare(req)
+            question = req.messages[-1]
+            capture = req.store and question.role == "user"
+            if personal and capture:
+                raw = [m.model_dump() for m in req.messages]
+                notes = memory.contextualize(raw)
+                if notes is not raw:
+                    enriched = req.model_copy(update={"messages": [Message(**m) for m in notes]})
+                    try:
+                        generate = prepare(enriched)
+                    except ValueError:
+                        generate = prepare(req)
+                else:
+                    generate = prepare(req)
+            else:
+                generate = prepare(req)
+
+            def respond(emit):
+                result = generate(emit)
+                if capture and result[1] == "stop":
+                    memory.capture(question.content, result[0], "api")
+                return result
             if not req.stream:
-                text, reason, usage = generate(None)
+                text, reason, usage = respond(None)
                 return {**meta, "object": "chat.completion", "usage": usage,
                         "choices": [{"index": 0, "finish_reason": reason,
                                      "message": {"role": "assistant", "content": text}}]}
@@ -125,7 +147,7 @@ def create_app(prepare):
 
             def worker():
                 try:
-                    _, reason, usage = generate(lambda text: queue.put(("text", text)))
+                    _, reason, usage = respond(lambda text: queue.put(("text", text)))
                     queue.put(("finished", (reason, usage)))
                 except Exception:
                     logging.exception("Streaming generation failed")
@@ -175,5 +197,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--4bit", dest="quantized", action="store_true")
+    parser.add_argument("--personal", action="store_true", help="Allow stored requests to use local notes")
     args = parser.parse_args()
-    uvicorn.run(create_app(load(args.quantized)), host="127.0.0.1", port=args.port)
+    uvicorn.run(create_app(load(args.quantized), args.personal), host="127.0.0.1", port=args.port)

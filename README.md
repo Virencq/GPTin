@@ -1,6 +1,7 @@
 # GPTin
 
 [Windows setup, model selection, daily training and rollback](WINDOWS.md)
+Approval-based conversation learning is available in chat. Use /good or /correct to teach GPTin, or run `GPTin.cmd chat --private` to disable local recall and capture.
 
 The following nanochat reference uses the legacy backend.
 

@@ -23,6 +23,8 @@ def main(args):
         return
     if args and args[0] == "schedule":
         return schedule()
+    if args and args[0] == "memory":
+        return invoke("memory", *args[1:])
     if args and args[0] == "bench":
         return invoke("server_bench", *args[1:])
     if args and args[0] not in ("daily", "chat", "serve"):
@@ -39,7 +41,7 @@ def main(args):
     while True:
         print("\nActive model", active_model(), "(CUDA 4-bit)" if flags else "(CPU)")
         print("1 Chat    2 Switch model    3 Train and evaluate    4 Roll back")
-        print("5 Set teacher    6 Schedule daily training    7 Status    8 Start API server    0 Exit")
+        print("5 Set teacher    6 Schedule daily training    7 Status    8 Start API server    9 Review memory    0 Exit")
         choice = input("Choose > ").strip()
         try:
             if choice == "0":
@@ -61,6 +63,12 @@ def main(args):
                 invoke("learn", "status")
             elif choice == "8":
                 invoke("server", *flags)
+            elif choice == "9":
+                invoke("memory")
+                action = input("approve, correct, forget or Enter to return > ").strip()
+                if action in ("approve", "correct", "forget"):
+                    row = input("ID > ").strip()
+                    invoke("memory", action, row, *([input("Answer > ")] if action == "correct" else []))
         except subprocess.CalledProcessError:
             print("Command failed. Check the message above.")
 

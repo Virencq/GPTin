@@ -91,7 +91,7 @@ characters each) to the configured provider. API charges may apply. Use approved
 documents only. Answers must be verbatim excerpts. Check cached results under
 knowledge before scheduling. Generated questions may still be misleading.
 JSONL pairs stay local. Teacher mode is off initially. Only enabled teacher and
-current source documents contribute cached pairs. No web crawling is enabled.
+current source documents contribute cached pairs. Optional public topic lookups are described below.
 
 ## Local OpenAI-compatible chat server
 
@@ -122,3 +122,66 @@ Invoke-RestMethod http://127.0.0.1:8080/health
 The benchmark uses the running server, prints a warmup and a measured result,
 and excludes model loading. First text measures the first nonempty streamed
 chunk. End-to-end speed includes prompt processing, generation and local HTTP.
+
+## Learn from future conversations
+
+Local CLI chat saves eligible question and answer pairs in a SQLite database under
+%USERPROFILE%\.gptin by default. Use the following commands inside interactive chat.
+
+| Input | Effect |
+|---|---|
+| /good | Approve the previous response |
+| /correct Neway manufactures OT tables. | Replace and approve the previous answer |
+| /remember What does Neway manufacture? &#124; OT tables | Save an approved pair directly |
+| /reset | Clear only the current chat context |
+
+The last 1,000 unapproved examples are retained. Approved pairs are shared by
+model selections in this GPTIN_HOME. Keyword retrieval adds up to three matching
+approved notes to a prompt. It can miss matches or return irrelevant notes.
+The next daily run includes approved pairs alongside inbox examples. An identical
+question with a conflicting inbox answer must be reconciled before training.
+Keep independent holdout.jsonl questions as described above. Model promotion
+still requires an improvement and no losses. Restart chat or the server after promotion.
+
+Use menu option 9 or the following PowerShell commands. Replace 12 with an actual ID.
+
+```powershell
+.\GPTin.cmd memory list
+.\GPTin.cmd memory list all
+.\GPTin.cmd memory approve 12
+.\GPTin.cmd memory correct 12 "Correct answer"
+.\GPTin.cmd memory forget 12
+.\GPTin.cmd chat --private
+```
+
+The database is local and unencrypted. Common secret, phone and email patterns
+are filtered on capture. The filter can miss sensitive data. Use --private to
+skip both retrieval and saving, especially for confidential material. Forget
+removes the selected record from future use. It cannot erase past training
+snapshots, weights or external API history. Keep model and data folders private.
+Use separate GPTIN_HOME directories for separate people or businesses.
+
+### API conversations
+
+Send the JSON field `"store": true` to save the last user message and completed
+assistant answer for local review. This also works for streaming. Default API
+requests skip capture and retrieval. Start with ` .\GPTin.cmd serve --personal `
+to also use matching approved notes for requests with store enabled. Only do this
+on a trusted single-user PC. Any local client can request stored context in that
+mode. Do not use a personally trained model for unrelated customers.
+
+### Teacher corrections and daily research
+
+With a teacher configured, ` .\GPTin.cmd memory draft 12 ` sends the selected
+question alone to the teacher. Review the returned pending ID before approving.
+Ordinary chat history is never sent automatically.
+
+For optional public research, create %USERPROFILE%\.gptin\topics.txt with one
+English Wikipedia article title per line. Use public topics only. Run
+` .\GPTin.cmd memory research ` or let daily refresh them. GPTin requests the
+article introductions from Wikipedia once per successful day per topic and
+teacher configuration. A configured teacher also receives new or changed public
+introductions to generate quoted answers. Without a teacher the first paragraph
+becomes a draft. Check pending entries and their Wikipedia revision links before
+approval. Removing a topic stops future requests. Existing entries remain until
+forgotten. Network access and API charges may apply.
