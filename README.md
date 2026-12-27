@@ -1,3 +1,9 @@
+# GPTin
+
+[Windows setup, model selection, daily training and rollback](WINDOWS.md)
+
+The following nanochat reference uses the legacy backend.
+
 # nanochat
 
 ![nanochat logo](dev/nanochat.png)
@@ -54,7 +60,7 @@ bash runs/speedrun.sh
 You may wish to do so in a screen session as this will take ~1.5 hours to run. Once it's done, you can talk to your model over the CLI. Make sure again that your local uv virtual environment is active (run `source .venv/bin/activate`), and chat:
 
 ```bash
-python -m scripts.chat_cli
+python -m scripts.chat_cli --backend nanochat
 ```
 
 Get it to write stories or poems. Ask it to tell you who you are to see a hallucination. Ask it why the sky is blue. Or why it's green. The speedrun is a 4e19 FLOPs capability model so it's a bit like talking to a kindergartener :). An example conversation with a speedrun model:
@@ -88,7 +94,7 @@ A few more notes:
 If you are a researcher and wish to help improve nanochat, two scripts of interest are [runs/scaling_laws.sh](runs/scaling_laws.sh) and [runs/miniseries.sh](runs/miniseries.sh). See [Jan 7 miniseries v1](https://github.com/karpathy/nanochat/discussions/420) for related documentation. For quick experimentation (~5 min pretraining runs) my favorite scale is to train a 12-layer model (GPT-1 sized), e.g. like this:
 
 ```
-OMP_NUM_THREADS=1 torchrun --standalone --nproc_per_node=8 -m scripts.base_train -- \
+OMP_NUM_THREADS=1 torchrun --standalone --nproc_per_node=8 -m scripts.base_train -- --backend nanochat \
     --depth=12 \
     --run="d12" \
     --model-tag="d12" \
@@ -124,8 +130,8 @@ nanochat does not use `torch.amp.autocast`. Instead, precision is managed explic
 You can override the default with the `NANOCHAT_DTYPE` environment variable:
 
 ```bash
-NANOCHAT_DTYPE=float32 python -m scripts.chat_cli -p "hello"   # force fp32
-NANOCHAT_DTYPE=bfloat16 torchrun --nproc_per_node=8 -m scripts.base_train  # force bf16
+NANOCHAT_DTYPE=float32 python -m scripts.chat_cli --backend nanochat -p "hello"   # force fp32
+NANOCHAT_DTYPE=bfloat16 torchrun --nproc_per_node=8 -m scripts.base_train --backend nanochat  # force bf16
 ```
 
 How it works: model weights are stored in fp32 (for optimizer precision), but our custom `Linear` layer casts them to `COMPUTE_DTYPE` during the forward pass. Embeddings are stored directly in `COMPUTE_DTYPE` to save memory. This gives us the same mixed-precision benefit as autocast but with full explicit control over what runs in which precision.
@@ -242,4 +248,5 @@ python -m scripts.chat_eval --task GSM8K --4bit
 python -m scripts.infer_bench --4bit
 ```
 
-Base training JSONL uses a text field; SFT JSONL uses messages with role/content strings ending in an assistant message. Training defaults to attention LoRA; --full enables full fine-tuning. SFT supervises the final assistant turn only. Existing native nanochat scripts require --backend nanochat on the changed entry points. Legacy shell runners may require this flag. OLMoE evaluation uses greedy chat generation and is not equivalent to original ChatCORE. Runtime and GPU validation are required before production use.
+Base training JSONL uses a text field; SFT JSONL uses messages with role/content strings ending in an assistant message. Training defaults to attention LoRA; --full enables full fine-tuning. SFT supervises the final assistant turn only. Existing native nanochat scripts require --backend nanochat on the changed entry points. Bundled legacy runners select this flag explicitly. OLMoE evaluation uses greedy chat generation and is not equivalent to original ChatCORE. Runtime and GPU validation are required before production use.
+

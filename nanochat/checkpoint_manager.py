@@ -204,3 +204,43 @@ def load_olmoe_checkpoint(model_id=OLMOE_INSTRUCT, **kwargs):
 def save_olmoe_checkpoint(model, tokenizer, directory):
     model.save_pretrained(directory, safe_serialization=True)
     tokenizer.save_pretrained(directory)
+
+
+
+def training_model(source, quantized=False, full=False, **kwargs):
+    """Resume local LoRA weights as trainable and avoid nesting adapters."""
+    from pathlib import Path
+    if quantized:
+        if full or not torch.cuda.is_available():
+            raise ValueError("4-bit requires CUDA and adapter training")
+        from transformers import BitsAndBytesConfig
+        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        kwargs.update(quantization_config=BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=dtype),
+            device_map={"": int(os.environ.get("LOCAL_RANK", "0"))})
+    adapter = (Path(source) / "adapter_config.json").is_file()
+    if adapter:
+        from peft import PeftConfig, PeftModel
+        base = PeftConfig.from_pretrained(source).base_model_name_or_path
+        from nanochat.gpt import load_olmoe_model
+        from nanochat.tokenizer import load_olmoe_tokenizer
+        model = load_olmoe_model(base, **kwargs)
+        tok = load_olmoe_tokenizer(source)
+    else:
+        model, tok = load_olmoe_checkpoint(source, **kwargs)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    if quantized:
+        from peft import prepare_model_for_kbit_training
+        model = prepare_model_for_kbit_training(model)
+    if adapter:
+        model = PeftModel.from_pretrained(model, source, is_trainable=True)
+        if full:
+            model = model.merge_and_unload()
+    elif not full:
+        from peft import LoraConfig, get_peft_model
+        model = get_peft_model(model, LoraConfig(
+            r=16, lora_alpha=32, target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
+            task_type="CAUSAL_LM"))
+    model.config.use_cache = False
+    return model, tok

@@ -359,8 +359,21 @@ class OLMoEEngine:
 
     @torch.inference_mode()
     def complete(self, messages, max_new_tokens=256):
-        inputs = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt")
+        limit = self.model.config.max_position_embeddings
+        if not 0 < max_new_tokens < limit:
+            raise ValueError("Invalid generation length for this context window")
+        while True:
+            inputs = self.tokenizer.apply_chat_template(
+                messages, tokenize=True, add_generation_prompt=True,
+                return_dict=True, return_tensors="pt")
+            if inputs["input_ids"].shape[1] + max_new_tokens <= limit:
+                break
+            first = int(messages[0]["role"] == "system")
+            if len(messages) - first < 3:
+                raise ValueError("Prompt exceeds context window. Shorten the question.")
+            del messages[first:first+2]
         inputs = inputs.to(self.model.get_input_embeddings().weight.device)
         output = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=self.tokenizer.eos_token_id)
         tokens = output[0, inputs["input_ids"].shape[1]:]
         return self.tokenizer.decode(tokens, skip_special_tokens=True), len(tokens)
+

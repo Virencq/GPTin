@@ -1,3 +1,4 @@
+from nanochat.releases import active_model
 import argparse
 import json
 import time
@@ -7,13 +8,14 @@ def main(benchmark=False):
     from nanochat.checkpoint_manager import load_olmoe_checkpoint, OLMOE_INSTRUCT
     from nanochat.engine import OLMoEEngine
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=OLMOE_INSTRUCT)
+    p.add_argument("--model", default=None)
     p.add_argument("--max-new-tokens", type=int, default=256)
     p.add_argument("--4bit", dest="quantized", action="store_true")
     p.add_argument("--task", choices=["GSM8K","MMLU","ARC-Easy","ARC-Challenge"], default="GSM8K")
     p.add_argument("--max-problems", type=int, default=100)
     p.add_argument("--prompt", default="Explain how a solar panel works.")
     a = p.parse_args()
+    a.model = a.model or active_model(OLMOE_INSTRUCT)
     kwargs = {"device_map":"auto", "torch_dtype":"auto"}
     if a.quantized:
         from transformers import BitsAndBytesConfig
@@ -57,3 +59,4 @@ def main(benchmark=False):
         else:
             correct += int(task.evaluate(row, answer))
     print(json.dumps({"task":a.task,"correct":correct,"total":n,"accuracy":correct/n,"protocol":"greedy chat generation"}))
+

@@ -1,3 +1,4 @@
+from nanochat.releases import active_model
 """Chat using pretrained OLMoE weights without nanochat pretraining."""
 import argparse
 import torch
@@ -8,11 +9,14 @@ DEFAULT_MODEL = OLMOE_INSTRUCT
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=DEFAULT_MODEL)
+    p.add_argument("--model", default=None)
     p.add_argument("--4bit", dest="quantized", action="store_true")
     p.add_argument("--max-new-tokens", type=int, default=256)
     p.add_argument("-p", "--prompt", default=None)
     args = p.parse_args()
+    if args.prompt is not None and (not args.prompt.strip() or args.prompt.strip() in ("/reset", "/exit")):
+        p.error("one-shot mode requires a non-empty question")
+    args.model = args.model or active_model(DEFAULT_MODEL)
     kwargs = {"device_map": "auto", "torch_dtype": "auto"}
     if args.quantized:
         if not torch.cuda.is_available():
@@ -36,7 +40,14 @@ def main():
         if not prompt:
             continue
         history.append({"role": "user", "content": prompt})
-        reply, _ = engine.complete(history, args.max_new_tokens)
+        try:
+            reply, _ = engine.complete(history, args.max_new_tokens)
+        except ValueError as exc:
+            if args.prompt is not None:
+                p.error(str(exc))
+            history.pop()
+            print(exc)
+            continue
         history.append({"role": "assistant", "content": reply})
         print("GPTin:", reply)
         if args.prompt is not None:
@@ -44,3 +55,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

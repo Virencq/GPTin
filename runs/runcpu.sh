@@ -29,7 +29,7 @@ python -m scripts.tok_eval
 # train a small 6 layer model
 # I tuned this run to complete in about 30 minutes on my MacBook Pro M3 Max.
 # To get better results, try increasing num_iterations, or get other ideas from your favorite LLM.
-python -m scripts.base_train \
+python -m scripts.base_train --backend nanochat \
     --depth=6 \
     --head-dim=64 \
     --window-pattern=L \
@@ -45,7 +45,7 @@ python -m scripts.base_train \
 python -m scripts.base_eval --device-batch-size=1 --split-tokens=16384 --max-per-task=16
 
 # SFT (~10 minutes on my MacBook Pro M3 Max)
-python -m scripts.chat_sft \
+python -m scripts.chat_sft --backend nanochat \
     --eval-every=200 \
     --eval-tokens=524288 \
     --num-iterations=1500 \
@@ -55,4 +55,5 @@ python -m scripts.chat_sft \
 # The model should be able to say that it is Paris.
 # It might even know that the color of the sky is blue.
 # Sometimes the model likes it if you first say Hi before you ask it questions.
-# python -m scripts.chat_cli -p "What is the capital of France?"
+# python -m scripts.chat_cli --backend nanochat -p "What is the capital of France?"
+

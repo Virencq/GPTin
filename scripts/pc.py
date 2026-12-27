@@ -1,0 +1,63 @@
+"""Interactive Windows launcher and scheduled job."""
+from pathlib import Path
+import subprocess
+import sys
+from nanochat.releases import active_model, home
+
+
+def invoke(module, *args):
+    subprocess.run([sys.executable, "-m", "scripts." + module, *args], check=True)
+
+
+def schedule():
+    script = Path(__file__).resolve().parent / "schedule.ps1"
+    subprocess.run(["powershell.exe", "-NoProfile", "-File", str(script), sys.executable], check=True)
+
+
+def main(args):
+    if args and args[0] == "scheduled":
+        home().mkdir(parents=True, exist_ok=True)
+        with (home() / "daily.log").open("a", encoding="utf8") as log:
+            subprocess.run([sys.executable, "-m", "scripts.pc", "daily"],
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+        return
+    if args and args[0] == "schedule":
+        return schedule()
+    if args and args[0] not in ("daily", "chat"):
+        return invoke("learn", *args)
+    import torch
+    flags = ["--4bit"] if torch.cuda.is_available() else []
+    if args:
+        return invoke("chat_cli" if args[0] == "chat" else "learn",
+                      *([] if args[0] == "chat" else ["daily"]), *args[1:],
+                      *([] if "--4bit" in args else flags))
+    invoke("learn", "status")
+    while True:
+        print("\nActive model", active_model(), "(CUDA 4-bit)" if flags else "(CPU)")
+        print("1 Chat    2 Switch model    3 Train and evaluate    4 Roll back")
+        print("5 Set teacher    6 Schedule daily training    7 Status    0 Exit")
+        choice = input("Choose > ").strip()
+        try:
+            if choice == "0":
+                return
+            if choice == "1":
+                invoke("chat_cli", *flags)
+            elif choice == "2":
+                invoke("learn", "use", input("Hugging Face model ID or directory > "))
+            elif choice == "3":
+                invoke("learn", "daily", *flags)
+            elif choice == "4":
+                invoke("learn", "rollback")
+            elif choice == "5":
+                print("Enabling a teacher sends inbox TXT documents to the configured API.")
+                invoke("learn", "teacher", input("Teacher model ID or off > "))
+            elif choice == "6":
+                schedule()
+            elif choice == "7":
+                invoke("learn", "status")
+        except subprocess.CalledProcessError:
+            print("Command failed. Check the message above.")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
