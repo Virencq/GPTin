@@ -23,10 +23,14 @@ def main(args):
         return
     if args and args[0] == "schedule":
         return schedule()
-    if args and args[0] not in ("daily", "chat"):
+    if args and args[0] == "bench":
+        return invoke("server_bench", *args[1:])
+    if args and args[0] not in ("daily", "chat", "serve"):
         return invoke("learn", *args)
     import torch
     flags = ["--4bit"] if torch.cuda.is_available() else []
+    if args and args[0] == "serve":
+        return invoke("server", *args[1:], *([] if "--4bit" in args else flags))
     if args:
         return invoke("chat_cli" if args[0] == "chat" else "learn",
                       *([] if args[0] == "chat" else ["daily"]), *args[1:],
@@ -35,7 +39,7 @@ def main(args):
     while True:
         print("\nActive model", active_model(), "(CUDA 4-bit)" if flags else "(CPU)")
         print("1 Chat    2 Switch model    3 Train and evaluate    4 Roll back")
-        print("5 Set teacher    6 Schedule daily training    7 Status    0 Exit")
+        print("5 Set teacher    6 Schedule daily training    7 Status    8 Start API server    0 Exit")
         choice = input("Choose > ").strip()
         try:
             if choice == "0":
@@ -55,6 +59,8 @@ def main(args):
                 schedule()
             elif choice == "7":
                 invoke("learn", "status")
+            elif choice == "8":
+                invoke("server", *flags)
         except subprocess.CalledProcessError:
             print("Command failed. Check the message above.")
 

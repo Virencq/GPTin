@@ -92,3 +92,33 @@ documents only. Answers must be verbatim excerpts. Check cached results under
 knowledge before scheduling. Generated questions may still be misleading.
 JSONL pairs stay local. Teacher mode is off initially. Only enabled teacher and
 current source documents contribute cached pairs. No web crawling is enabled.
+
+## Local OpenAI-compatible chat server
+
+After pulling this update, install the added dependencies once in the existing environment.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-olmoe.txt
+.\GPTin.cmd serve
+```
+
+Use menu option 8 or serve. Wait for startup to finish. The local API base URL is
+http://127.0.0.1:8080/v1 and the model ID is gptin. No API key is required.
+For a client requiring a key field, enter a placeholder such as local.
+GET /health shows readiness and busy status. GET /v1/models lists the alias.
+POST /v1/chat/completions supports text messages, temperature, top_p, output
+limits, and SSE streaming with optional usage. Tool calls are unsupported.
+One generation runs at a time. Concurrent generations receive HTTP 429.
+Use only on a trusted local machine. Stop with Ctrl+C and restart to load
+a new selection or promoted checkpoint. Use --port to change the port.
+
+In a second PowerShell window in the same folder run the following.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/health
+.\GPTin.cmd bench --tokens 64
+```
+
+The benchmark uses the running server, prints a warmup and a measured result,
+and excludes model loading. First text measures the first nonempty streamed
+chunk. End-to-end speed includes prompt processing, generation and local HTTP.

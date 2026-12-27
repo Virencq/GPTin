@@ -8,3 +8,6 @@ trl>=0.23,<0.25
 bitsandbytes>=0.45
 
 filelock>=3.19
+fastapi>=0.115,<1
+pydantic>=2.7,<3
+uvicorn>=0.30,<1
