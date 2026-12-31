@@ -185,3 +185,21 @@ introductions to generate quoted answers. Without a teacher the first paragraph
 becomes a draft. Check pending entries and their Wikipedia revision links before
 approval. Removing a topic stops future requests. Existing entries remain until
 forgotten. Network access and API charges may apply.
+
+## Windows CPU startup and native crashes
+
+The Windows launcher uses CPU compatibility mode when CUDA is unavailable.
+It keeps FP32 weights on CPU, uses eager attention and one thread, disables
+MKLDNN and caps prompt plus output at 2,048 tokens. This may be slower and
+requires more RAM than half precision. Known model sizes have a conservative
+free-RAM check. Custom and adapter paths do not have this estimate.
+The server checks generation before listening. For a smaller one-session test
+without changing the saved model, run the following in PowerShell.
+
+```powershell
+.\GPTin.cmd serve --safe-cpu --model Qwen/Qwen2.5-0.5B-Instruct --personal
+```
+
+If Windows reports exit code 3221225477 (0xC0000005), inspect server-fault.log
+under GPTIN_HOME (default %USERPROFILE%\.gptin) and the matching Application
+Error in Event Viewer. Some native failures may leave only the PID in the log.

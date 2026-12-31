@@ -6,7 +6,14 @@ from nanochat.releases import active_model, home
 
 
 def invoke(module, *args):
-    subprocess.run([sys.executable, "-m", "scripts." + module, *args], check=True)
+    try:
+        subprocess.run([sys.executable, "-X", "faulthandler", "-m", "scripts." + module, *args], check=True)
+    except subprocess.CalledProcessError as exc:
+        if module == "server" and (exc.returncode & 0xffffffff) == 0xc0000005:
+            print("Native Windows access violation (0xC0000005). Check", home() / "server-fault.log",
+                  "and the faulting module in Windows Event Viewer.", file=sys.stderr)
+            raise SystemExit(1) from None
+        raise
 
 
 def schedule():
@@ -29,10 +36,12 @@ def main(args):
         return invoke("server_bench", *args[1:])
     if args and args[0] not in ("daily", "chat", "serve"):
         return invoke("learn", *args)
-    import torch
-    flags = ["--4bit"] if torch.cuda.is_available() else []
     if args and args[0] == "serve":
-        return invoke("server", *args[1:], *([] if "--4bit" in args else flags))
+        return invoke("server", "--auto-device", *args[1:])
+    # Probe in a short-lived process so the menu never retains another torch runtime.
+    probe = subprocess.run([sys.executable, "-c", "import torch; print(int(torch.cuda.is_available()))"],
+                           stdout=subprocess.PIPE, text=True, check=True)
+    flags = ["--4bit"] if probe.stdout.strip() == "1" else []
     if args:
         return invoke("chat_cli" if args[0] == "chat" else "learn",
                       *([] if args[0] == "chat" else ["daily"]), *args[1:],
@@ -62,7 +71,7 @@ def main(args):
             elif choice == "7":
                 invoke("learn", "status")
             elif choice == "8":
-                invoke("server", *flags)
+                invoke("server", "--auto-device")
             elif choice == "9":
                 invoke("memory")
                 action = input("approve, correct, forget or Enter to return > ").strip()

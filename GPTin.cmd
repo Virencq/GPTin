@@ -23,6 +23,6 @@ if /i "%~1"=="setup" exit /b 0
 if errorlevel 1 goto fail
 exit /b 0
 :fail
-echo GPTin could not finish. Check the error above. Run GPTin.cmd setup to repair dependencies.
+echo GPTin could not finish. Check the error above. For a server crash check the fault log in your GPTin data folder.
 if "%~1"=="" pause
 exit /b 1

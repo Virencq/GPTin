@@ -1,5 +1,8 @@
 """Loopback-only OpenAI chat endpoint with one resident model."""
 import argparse
+import faulthandler
+import os
+import sys
 import json
 import logging
 from queue import Queue
@@ -14,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from nanochat import memory
-from nanochat.releases import active_model
+from nanochat.releases import active_model, home
 
 
 class Message(BaseModel):
@@ -42,16 +45,39 @@ def error(code, message):
                                    "code": code}}, status_code=code)
 
 
-def load(quantized):
+def check_ram(source, available):
+    # Conservative estimates for known FP32 checkpoints plus working space.
+    minimum = {"qwen/qwen2.5-0.5b-instruct": 3, "qwen/qwen2.5-1.5b-instruct": 7,
+               "qwen/qwen2.5-3b-instruct": 14, "allenai/olmoe-1b-7b-0125-instruct": 28}
+    required = minimum.get(source.lower())
+    if required and available < required:
+        raise SystemExit(f"CPU mode estimates {required} GiB free RAM for {source}, "
+                         f"only {available:.1f} GiB available. Close apps or try a smaller model.")
+
+
+def load(quantized, safe_cpu=False, override=None):
+    if safe_cpu:
+        os.environ.update(OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", TOKENIZERS_PARALLELISM="false")
+
     import torch
     from nanochat.checkpoint_manager import load_olmoe_checkpoint
-    options = dict(device_map="auto", torch_dtype="auto")
-    if quantized:
+    source = override or active_model()
+    print(f"Loading {source} with PyTorch {torch.__version__}", flush=True)
+    options = dict(device_map="auto", dtype="auto")
+    if safe_cpu:
+        import psutil
+        available = psutil.virtual_memory().available / (1024 ** 3)
+        print(f"CPU compatibility mode, FP32, one thread, {available:.1f} GiB available", flush=True)
+        check_ram(source, available)
+        torch.set_num_threads(1)
+        torch.backends.mkldnn.enabled = False
+        options = dict(device_map={"": "cpu"}, dtype=torch.float32, attn_implementation="eager")
+    elif quantized:
         from transformers import BitsAndBytesConfig
         options["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4")
-    source = active_model()
-    print("Loading", source, flush=True)
     model, tok = load_olmoe_checkpoint(source, **options)
+    if safe_cpu and any(p.device.type != "cpu" for p in model.parameters()):
+        raise RuntimeError("CPU mode requires all weights on the CPU")
     model.eval()
 
     def prepare(req):
@@ -60,12 +86,17 @@ def load(quantized):
                                          return_dict=True, return_tensors="pt")
         prompt = inputs["input_ids"].shape[1]
         limit = req.max_completion_tokens or req.max_tokens
-        if prompt + limit > model.config.max_position_embeddings:
+        context = model.config.max_position_embeddings
+        if safe_cpu:
+            context = min(context, 2048)
+        if prompt + limit > context:
             raise ValueError("Reduce prompt length or max_tokens to fit the model context.")
         params = dict(max_new_tokens=limit, do_sample=req.temperature > 0,
                       pad_token_id=tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id)
         if req.temperature:
             params.update(temperature=req.temperature, top_p=req.top_p)
+        else:
+            params.update(temperature=1.0, top_p=1.0, top_k=50)
 
         @torch.inference_mode()
         def generate(emit):
@@ -98,6 +129,10 @@ def create_app(prepare, personal=False):
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc):
         return error(400, "Invalid chat request. Check the supported fields at /docs.")
+
+    @app.get("/")
+    def index():
+        return {"service": "GPTin", "health": "/health", "docs": "/docs", "api": "/v1"}
 
     @app.get("/health")
     def health():
@@ -192,11 +227,39 @@ def create_app(prepare, personal=False):
     return app
 
 
-if __name__ == "__main__":
+def start(args):
     import uvicorn
+    safe_cpu = args.safe_cpu
+    quantized = args.quantized
+    if args.auto_device and not (quantized or safe_cpu):
+        import torch
+        quantized = torch.cuda.is_available()
+        safe_cpu = sys.platform == "win32" and not quantized
+    prepare = load(quantized, safe_cpu, args.model)
+    print("Checking generation before accepting requests...", flush=True)
+    request = Chat(messages=[Message(role="user", content="Hello")], max_tokens=2)
+    _, _, usage = prepare(request)(None)
+    if usage["completion_tokens"] < 1:
+        raise RuntimeError("Startup inference returned no tokens")
+    print("Startup inference passed.", flush=True)
+    uvicorn.run(create_app(prepare, args.personal), host="127.0.0.1", port=args.port)
+
+
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--4bit", dest="quantized", action="store_true")
+    parser.add_argument("--auto-device", action="store_true", help=argparse.SUPPRESS)
+    device = parser.add_mutually_exclusive_group()
+    device.add_argument("--4bit", dest="quantized", action="store_true")
+    device.add_argument("--safe-cpu", action="store_true", help="Single-thread FP32 CPU, no disk dispatch")
+    parser.add_argument("--model", help="Temporary model override for this server process")
     parser.add_argument("--personal", action="store_true", help="Allow stored requests to use local notes")
     args = parser.parse_args()
-    uvicorn.run(create_app(load(args.quantized), args.personal), host="127.0.0.1", port=args.port)
+    home().mkdir(parents=True, exist_ok=True)
+    with (home() / "server-fault.log").open("a", encoding="utf8") as log:
+        print(f"Server PID {os.getpid()} Python {sys.version}", file=log, flush=True)
+        faulthandler.enable(file=log, all_threads=True)
+        try:
+            start(args)
+        finally:
+            faulthandler.disable()
